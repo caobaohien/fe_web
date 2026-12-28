@@ -5,22 +5,52 @@ import { useUiStore } from '../stores/uiStore'
 import type { AuthResponse } from '../types'
 
 const STORAGE_KEY = 'auth_session'
+const LOGOUT_AT_KEY = 'auth_logout_at'
 
 let inflight: Promise<boolean> | null = null
 let expiryTimer: ReturnType<typeof setTimeout> | null = null
 let sessionVersion = 0
 let bootstrappedOnce = false
 
+function readLogoutAt(): number {
+  try {
+    const raw = localStorage.getItem(LOGOUT_AT_KEY)
+    const ts = raw ? Number(raw) : 0
+    return Number.isFinite(ts) ? ts : 0
+  } catch {
+    return 0
+  }
+}
+
+function markLoggedOut(): void {
+  try {
+    const ts = Math.max(Date.now(), readLogoutAt() + 1)
+    localStorage.setItem(LOGOUT_AT_KEY, String(ts))
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function isRevokedByLogout(issuedAt: number): boolean {
+  return issuedAt <= readLogoutAt()
+}
+
 function readStored(): SessionSnapshot | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<SessionSnapshot>
-    if (typeof parsed.accessToken !== 'string' || typeof parsed.expiresAt !== 'number' || !parsed.user) {
+    if (
+      typeof parsed.accessToken !== 'string' ||
+      typeof parsed.issuedAt !== 'number' ||
+      typeof parsed.expiresAt !== 'number' ||
+      !parsed.user
+    ) {
       return null
     }
     return {
       accessToken: parsed.accessToken,
+      issuedAt: parsed.issuedAt,
       expiresAt: parsed.expiresAt,
       user: parsed.user,
       rememberMe: Boolean(parsed.rememberMe),
@@ -110,6 +140,7 @@ export function establishSession(data: AuthResponse, rememberMe: boolean): void 
   sessionVersion += 1
   const session: SessionSnapshot = {
     accessToken: data.accessToken,
+    issuedAt: Math.max(Date.now(), readLogoutAt() + 1),
     expiresAt: computeExpiresAt(data),
     user: data.user,
     rememberMe,
@@ -131,9 +162,15 @@ export function endSession(notice?: string): void {
   }
 }
 
+/** Explicit user logout: broadcasts a logout timestamp via localStorage so all other tabs also log out immediately and on F5. */
+export function logoutSession(): void {
+  markLoggedOut()
+  endSession()
+}
+
 /**
  * Restores an unexpired session from sessionStorage on F5 WITHOUT calling /auth/refresh.
- * Only calls /auth/refresh if the stored token already expired with rememberMe=true, or in a new tab.
+ * Invalidates immediately if any other tab logged out since this session was issued.
  */
 export async function bootstrapSession(): Promise<boolean> {
   if (bootstrappedOnce) return Boolean(useAuthStore.getState().accessToken)
@@ -141,6 +178,10 @@ export async function bootstrapSession(): Promise<boolean> {
 
   const stored = readStored()
   if (stored) {
+    if (isRevokedByLogout(stored.issuedAt)) {
+      endSession()
+      return false
+    }
     if (Date.now() < stored.expiresAt) {
       useAuthStore.getState().setSession(stored)
       scheduleExpiry(stored.expiresAt)
@@ -156,11 +197,22 @@ export async function bootstrapSession(): Promise<boolean> {
   return refreshSession()
 }
 
-/** Re-checks expiration when returning to a throttled/sleeping tab so expiry is never missed. */
+/** Syncs cross-tab logout events and re-checks expiration when returning to a sleeping/throttled tab. */
 export function startSessionWatchers(): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== LOGOUT_AT_KEY) return
+    const { issuedAt } = useAuthStore.getState()
+    if (issuedAt !== null && isRevokedByLogout(issuedAt)) {
+      endSession()
+    }
+  }
   const onVisible = () => {
     if (document.visibilityState !== 'visible') return
-    const { accessToken, expiresAt } = useAuthStore.getState()
+    const { accessToken, issuedAt, expiresAt } = useAuthStore.getState()
+    if (issuedAt !== null && isRevokedByLogout(issuedAt)) {
+      endSession()
+      return
+    }
     if (!accessToken || expiresAt === null) return
     if (Date.now() >= expiresAt) {
       void handleTokenExpired()
@@ -168,8 +220,12 @@ export function startSessionWatchers(): () => void {
       scheduleExpiry(expiresAt)
     }
   }
+  window.addEventListener('storage', onStorage)
   document.addEventListener('visibilitychange', onVisible)
-  return () => document.removeEventListener('visibilitychange', onVisible)
+  return () => {
+    window.removeEventListener('storage', onStorage)
+    document.removeEventListener('visibilitychange', onVisible)
+  }
 }
 
 /** Awaits any in-progress token rotation so concurrent API requests pick up the new access token. */

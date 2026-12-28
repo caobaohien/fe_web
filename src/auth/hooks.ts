@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { post } from '../lib/api'
 import type { AuthResponse, User } from '../types'
-import { endSession, establishSession } from './session'
+import { establishSession, logoutSession } from './session'
 
 export function useLogin() {
   return useMutation({
@@ -21,6 +21,6 @@ export function useRegister() {
 export function useLogout() {
   return useMutation({
     mutationFn: () => post<void>('/auth/logout'),
-    onSettled: () => endSession(),
+    onSettled: () => logoutSession(),
   })
 }

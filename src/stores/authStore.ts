@@ -3,6 +3,7 @@ import type { User } from '../types'
 
 export interface SessionSnapshot {
   accessToken: string
+  issuedAt: number
   expiresAt: number
   user: User
   rememberMe: boolean
@@ -10,6 +11,7 @@ export interface SessionSnapshot {
 
 interface AuthState {
   accessToken: string | null
+  issuedAt: number | null
   expiresAt: number | null
   user: User | null
   rememberMe: boolean
@@ -24,6 +26,7 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
+  issuedAt: null,
   expiresAt: null,
   user: null,
   rememberMe: false,
@@ -32,5 +35,13 @@ export const useAuthStore = create<AuthState>((set) => ({
   setSession: (session) => set({ ...session, refreshing: false, bootstrapped: true }),
   beginRefresh: () => set({ accessToken: null, expiresAt: null, refreshing: true }),
   clear: () =>
-    set({ accessToken: null, expiresAt: null, user: null, rememberMe: false, refreshing: false, bootstrapped: true }),
+    set({
+      accessToken: null,
+      issuedAt: null,
+      expiresAt: null,
+      user: null,
+      rememberMe: false,
+      refreshing: false,
+      bootstrapped: true,
+    }),
 }))
