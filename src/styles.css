@@ -77,7 +77,16 @@ h1, h2 { margin: 0; }
 .chevron.open { transform: rotate(90deg); }
 
 /* ---------- list page ---------- */
+.panel { background: #fff; border: 1px solid #e6e6e6; border-radius: 8px; }
+.search-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.search-input { max-width: 420px; }
+.search-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .action-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+.list-panel { overflow: hidden; }
+.list-panel .action-bar { padding: 12px 16px; margin-bottom: 0; border-bottom: 1px solid #e6e6e6; }
+.list-panel .table { border-radius: 0; }
+.list-panel .pager { margin-top: 0; padding: 12px 16px; }
+.list-error { padding: 8px 16px 0; margin: 0; }
 .table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; }
 .table th, .table td { padding: 12px 16px; text-align: left; font-size: 14px; border-bottom: 1px solid #eee; }
 .table th { background: #fafafa; font-weight: 600; color: var(--muted); }
